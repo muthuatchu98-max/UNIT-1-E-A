@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored in Firestore under users/{userId}. Document ID matches the Firebase Authentication UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User full name (trimmed).",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Authenticated user email address from Firebase Authentication.",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "occupation": {
+          "type": "string",
+          "description": "Primary occupation role selected at registration.",
+          "enum": [
+            "Student",
+            "Faculty",
+            "Research Scholar",
+            "Lab Technician",
+            "Other"
+          ]
+        },
+        "customOccupation": {
+          "type": "string",
+          "description": "Custom occupation label required only when occupation is Other.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the authenticated Firebase account email is verified."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile document was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile document was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "email",
+        "occupation",
+        "emailVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile documents keyed strictly by Firebase Authentication UID. Read and write access restricted strictly to the owning verified user."
+    }
+  }
+}

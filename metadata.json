@@ -1,0 +1,6 @@
+{
+  "name": "Field & Earth Storyboard Studio",
+  "description": "Six 2-minute animated 2D educational videos for Environmental Concerns: crop growth, land use, water quality, rural change, agricultural globalization, and agro-ecosystems.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

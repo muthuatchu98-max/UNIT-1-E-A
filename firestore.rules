@@ -1,0 +1,134 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net — default deny everything unless explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 5
+        && request.auth.token.email.size() <= 160
+        && request.auth.token.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAllowedOccupation(occ) {
+      return occ in ['Student', 'Faculty', 'Research Scholar', 'Lab Technician', 'Other'];
+    }
+
+    // 3. Validation Blueprint (mirrored verbatim from firebase-blueprint.json)
+    function isValidCustomOccupation(data) {
+      return (data.occupation == 'Other'
+        && data.keys().hasAll(['customOccupation'])
+        && data.customOccupation is string
+        && data.customOccupation.size() >= 2
+        && data.customOccupation.size() <= 80)
+        || (data.occupation != 'Other'
+        && !data.keys().hasAny(['customOccupation']));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'userId',
+          'fullName',
+          'email',
+          'occupation',
+          'emailVerified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'fullName',
+          'email',
+          'occupation',
+          'customOccupation',
+          'emailVerified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.email == request.auth.token.email
+        && data.occupation is string
+        && isAllowedOccupation(data.occupation)
+        && isValidCustomOccupation(data)
+        && data.emailVerified is bool
+        && data.emailVerified == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Private User Profiles (Strict PII Isolation)
+    match /users/{userId} {
+      // Only the owning verified user can fetch their own document
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId);
+
+      // Explicitly forbid listing/scraping user profiles
+      allow list: if false;
+
+      // Create profile only for the authenticated verified owner
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: only allow updating editable profile fields
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName',
+          'occupation',
+          'customOccupation',
+          'emailVerified',
+          'updatedAt'
+        ])
+        && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      // Preserve user profile records across logouts and prevent accidental deletion
+      allow delete: if false;
+    }
+  }
+}
